@@ -7,11 +7,13 @@ import com.mantenimiento.springItv.entities.UsuarioEntity;
 import com.mantenimiento.springItv.secutity.CustomUserDetails;
 import com.mantenimiento.springItv.services.CocheService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -46,9 +48,16 @@ public class CocheRestController {
     }
 
     @PostMapping
-    public ResponseEntity<CocheDto> crearCoche(@Valid @RequestBody CocheDto dto,
-                                               @AuthenticationPrincipal CustomUserDetails user) {
+    public ResponseEntity<?> crearCoche(@Valid @RequestBody CocheDto dto,
+                                        @AuthenticationPrincipal CustomUserDetails user) {
         UsuarioEntity usuario = user.getUsuario();
+
+        // La matrícula es el id: sin esta comprobación, save() sobrescribía el coche existente
+        // (aunque fuera de otro usuario) y se lo pasaba a quien hacía el alta, con su historial.
+        if (cocheService.obtenerPorId(dto.getMatricula()).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Ya hay un coche con la matrícula " + dto.getMatricula() + "."));
+        }
 
         CocheEntity coche = new CocheEntity();
         coche.setMatricula(dto.getMatricula());

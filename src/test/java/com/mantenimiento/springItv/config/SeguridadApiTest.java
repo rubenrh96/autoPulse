@@ -2,6 +2,7 @@ package com.mantenimiento.springItv.config;
 
 import com.mantenimiento.springItv.controller.AuthRestController;
 import com.mantenimiento.springItv.controller.CocheRestController;
+import com.mantenimiento.springItv.entities.CocheEntity;
 import com.mantenimiento.springItv.entities.UsuarioEntity;
 import com.mantenimiento.springItv.repositories.UsuarioRepository;
 import com.mantenimiento.springItv.secutity.JwtTokenProvider;
@@ -27,10 +28,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -158,6 +163,20 @@ class SeguridadApiTest {
 
         mvc.perform(get("/api/coches").session(sesion))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void crearUnCocheConMatriculaExistenteDa409YNoLoSobrescribe() throws Exception {
+        CocheEntity ajeno = new CocheEntity();
+        ajeno.setMatricula("1234-ABC");
+        when(cocheService.obtenerPorId("1234-ABC")).thenReturn(Optional.of(ajeno));
+
+        mvc.perform(post("/api/coches").header("Authorization", "Bearer " + jwt.generarToken("prueba"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"matricula\":\"1234-ABC\",\"marca\":\"Seat\",\"modelo\":\"Ibiza\",\"ano\":2010,\"cv\":70,\"kilometros\":1000}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Ya hay un coche con la matrícula 1234-ABC."));
+        verify(cocheService, never()).guardarCoche(any());
     }
 
     @Test
