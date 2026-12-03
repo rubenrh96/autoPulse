@@ -3,6 +3,19 @@ package com.mantenimiento.springItv.config;
 import com.mantenimiento.springItv.secutity.JwtAuthenticationFilter;
 import com.mantenimiento.springItv.services.CustomUserDetailsService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -23,10 +36,9 @@ import org.springframework.security.config.annotation.authentication.configurati
 public class SecurityConfig implements WebMvcConfigurer {
 
     private final AlertInterceptor alertInterceptor;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Bean
-    public UserDetailsService userDetailsService() {
+    public CustomUserDetailsService userDetailsService() {
         return new CustomUserDetailsService();
     }
 
@@ -48,10 +60,52 @@ public class SecurityConfig implements WebMvcConfigurer {
         return authenticationConfiguration.getAuthenticationManager();
     }
 
+    /**
+     * Orígenes (web) que pueden llamar a /api desde el navegador. Lista separada por comas,
+     * en la variable de entorno CORS_ALLOWED_ORIGINS (ver application.properties y render.yaml).
+     * La app móvil no pasa por CORS.
+     */
+    @Value("${app.cors.allowed-origins}")
+    private String origenesPermitidos;
+
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(Arrays.stream(origenesPermitidos.split(","))
+                .map(String::trim)
+                .filter(origen -> !origen.isEmpty())
+                .collect(Collectors.toList()));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setMaxAge(3600L);
+        UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
+        fuente.registerCorsConfiguration("/api/**", cors);
+        return fuente;
+    }
+
+    /**
+     * En /api, sin sesión o con el token caducado se responde 401 con un JSON, en vez de
+     * redirigir (302) al login de la web antigua, que es lo que necesitan la web y la app.
+     */
+    private static void responder401(HttpServletRequest peticion, HttpServletResponse respuesta,
+                                     AuthenticationException error) throws IOException {
+        respuesta.setStatus(HttpStatus.UNAUTHORIZED.value());
+        respuesta.setContentType("application/json;charset=UTF-8");
+        respuesta.getWriter().write("{\"error\":\"Tu sesión ha caducado. Vuelve a entrar.\"}");
+    }
+
+    @Bean
+    // El filtro JWT llega como parámetro y no por el constructor: él necesita el userDetailsService
+    // de esta misma clase y, por constructor, la dependencia sería circular.
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
         http
                 .authenticationProvider(authenticationProvider((CustomUserDetailsService) userDetailsService()))
+                .cors()
+                .and()
+                // Va antes que formLogin: para /api gana el 401; el resto de la web antigua sigue redirigiendo al login.
+                .exceptionHandling()
+                    .defaultAuthenticationEntryPointFor(SecurityConfig::responder401, new AntPathRequestMatcher("/api/**"))
+                .and()
                 .csrf().disable()
                 .sessionManagement()
                     .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)

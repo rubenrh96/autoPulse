@@ -7,7 +7,10 @@ import com.mantenimiento.springItv.repositories.UsuarioRepository;
 import com.mantenimiento.springItv.secutity.CustomUserDetails;
 import com.mantenimiento.springItv.secutity.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
+import java.util.Map;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,8 +34,11 @@ public class AuthRestController {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    private static final Map<String, String> CREDENCIALES_INCORRECTAS =
+            Map.of("error", "Usuario o contraseña incorrectos.");
+
     @PostMapping("/login")
-    public ResponseEntity<AuthResponseDto> login(@Valid @RequestBody LoginRequestDto loginRequest) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequestDto loginRequest) {
         String usernameOrEmail = loginRequest.getUsernameOrEmail();
 
         // Permitimos login por username o por email
@@ -41,13 +47,20 @@ public class AuthRestController {
             usuario = usuarioRepository.findByEmail(usernameOrEmail);
         }
 
+        // Mismo 401 y mismo mensaje si no existe el usuario o falla la contraseña:
+        // así no se puede averiguar qué usuarios existen.
         if (usuario == null) {
-            return ResponseEntity.status(401).build();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(CREDENCIALES_INCORRECTAS);
         }
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(usuario.getUsername(), loginRequest.getPassword())
-        );
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(usuario.getUsername(), loginRequest.getPassword())
+            );
+        } catch (AuthenticationException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(CREDENCIALES_INCORRECTAS);
+        }
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
 

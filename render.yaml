@@ -15,4 +15,6 @@ services:
         value: prod
       - key: JWT_SECRET
         sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
     healthCheckPath: /usuarios/login

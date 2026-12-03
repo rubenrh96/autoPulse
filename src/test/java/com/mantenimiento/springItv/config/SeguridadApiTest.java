@@ -1,0 +1,138 @@
+package com.mantenimiento.springItv.config;
+
+import com.mantenimiento.springItv.controller.AuthRestController;
+import com.mantenimiento.springItv.controller.CocheRestController;
+import com.mantenimiento.springItv.entities.UsuarioEntity;
+import com.mantenimiento.springItv.repositories.UsuarioRepository;
+import com.mantenimiento.springItv.secutity.JwtTokenProvider;
+import com.mantenimiento.springItv.services.AlertasService;
+import com.mantenimiento.springItv.services.CocheService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Seguridad de la API sin base de datos: 401 en vez de redirigir al login antiguo, login con
+ * credenciales malas y CORS para la web. La web Thymeleaf debe seguir redirigiendo.
+ */
+@WebMvcTest(controllers = {AuthRestController.class, CocheRestController.class})
+@Import(JwtTokenProvider.class)
+@TestPropertySource(properties = {
+        "app.jwt.secret=secreto-solo-para-tests",
+        "app.cors.allowed-origins=http://localhost:5173, https://web.ejemplo.test"
+})
+class SeguridadApiTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JwtTokenProvider jwt;
+
+    @MockBean
+    private UsuarioRepository usuarioRepository;
+
+    @MockBean
+    private CocheService cocheService;
+
+    @MockBean
+    private AlertasService alertasService;
+
+    @BeforeEach
+    void usuarioDePrueba() {
+        UsuarioEntity u = new UsuarioEntity();
+        u.setId(1L);
+        u.setUsername("prueba");
+        u.setNombre("Prueba");
+        u.setApellidos("Test");
+        u.setEmail("prueba@ejemplo.test");
+        u.setPassword(new BCryptPasswordEncoder().encode("clave-correcta"));
+        when(usuarioRepository.findByUsername("prueba")).thenReturn(u);
+        when(cocheService.listarCochesPorUsuario(anyLong())).thenReturn(List.of());
+    }
+
+    @Test
+    void sinTokenLaApiDevuelve401ConMensaje() throws Exception {
+        mvc.perform(get("/api/coches").accept(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN, MediaType.ALL))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Tu sesión ha caducado. Vuelve a entrar."));
+    }
+
+    @Test
+    void conTokenInvalidoLaApiDevuelve401() throws Exception {
+        mvc.perform(get("/api/coches").header("Authorization", "Bearer abc.def.ghi"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void conTokenValidoLaApiResponde() throws Exception {
+        mvc.perform(get("/api/coches").header("Authorization", "Bearer " + jwt.generarToken("prueba")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loginConContrasenaMalaDevuelve401() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usernameOrEmail\":\"prueba\",\"password\":\"mala\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Usuario o contraseña incorrectos."));
+    }
+
+    @Test
+    void loginConUsuarioQueNoExisteDevuelveElMismo401() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usernameOrEmail\":\"nadie\",\"password\":\"mala\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Usuario o contraseña incorrectos."));
+    }
+
+    @Test
+    void loginCorrectoDevuelveToken() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usernameOrEmail\":\"prueba\",\"password\":\"clave-correcta\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.usuario.username").value("prueba"));
+    }
+
+    @Test
+    void corsPermiteLaWebConfigurada() throws Exception {
+        mvc.perform(options("/api/coches")
+                        .header("Origin", "https://web.ejemplo.test")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://web.ejemplo.test"))
+                .andExpect(header().string("Access-Control-Allow-Headers", containsStringIgnoringCase("authorization")));
+    }
+
+    @Test
+    void corsRechazaOtrosOrigenes() throws Exception {
+        mvc.perform(options("/api/coches")
+                        .header("Origin", "https://otra-web.test")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void laWebAntiguaSigueRedirigiendoAlLogin() throws Exception {
+        mvc.perform(get("/coches").accept(MediaType.TEXT_HTML))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/usuarios/login"));
+    }
+}
