@@ -16,11 +16,20 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsStringIgnoringCase;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -127,6 +136,28 @@ class SeguridadApiTest {
                         .header("Origin", "https://otra-web.test")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void laApiNoCreaSesionNiCookie() throws Exception {
+        MvcResult r = mvc.perform(get("/api/coches").header("Authorization", "Bearer " + jwt.generarToken("prueba")))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Set-Cookie"))
+                .andReturn();
+        assertNull(r.getRequest().getSession(false), "La API no debe crear sesión");
+    }
+
+    @Test
+    void unaSesionAutenticadaNoSirveEnLaApiSinToken() throws Exception {
+        // Lo que antes dejaba la cookie JSESSIONID: un contexto autenticado guardado en la sesión.
+        UserDetails u = User.withUsername("prueba").password("x").authorities("USER").build();
+        SecurityContext contexto = new SecurityContextImpl(
+                new UsernamePasswordAuthenticationToken(u, null, u.getAuthorities()));
+        MockHttpSession sesion = new MockHttpSession();
+        sesion.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, contexto);
+
+        mvc.perform(get("/api/coches").session(sesion))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

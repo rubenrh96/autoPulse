@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.core.annotation.Order;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -94,26 +94,52 @@ public class SecurityConfig implements WebMvcConfigurer {
         respuesta.getWriter().write("{\"error\":\"Tu sesión ha caducado. Vuelve a entrar.\"}");
     }
 
+    /**
+     * API (/api/**), para la app móvil y la web nueva: solo token, sin sesión. Antes la API
+     * compartía la sesión de la web antigua: tras una petición con token se creaba una cookie
+     * JSESSIONID que luego bastaba, sin token, para leer los datos (y seguía valiendo tras
+     * "cerrar sesión" en la app). Con STATELESS ni se crea ni se lee esa sesión en /api.
+     *
+     * El filtro JWT llega como parámetro y no por el constructor: él necesita el userDetailsService
+     * de esta misma clase y, por constructor, la dependencia sería circular.
+     */
     @Bean
-    // El filtro JWT llega como parámetro y no por el constructor: él necesita el userDetailsService
-    // de esta misma clase y, por constructor, la dependencia sería circular.
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
+    @Order(1)
+    public SecurityFilterChain apiFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
         http
+                .antMatcher("/api/**")
                 .authenticationProvider(authenticationProvider((CustomUserDetailsService) userDetailsService()))
                 .cors()
                 .and()
-                // Va antes que formLogin: para /api gana el 401; el resto de la web antigua sigue redirigiendo al login.
-                .exceptionHandling()
-                    .defaultAuthenticationEntryPointFor(SecurityConfig::responder401, new AntPathRequestMatcher("/api/**"))
+                .csrf().disable()
+                .sessionManagement()
+                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 .and()
+                // Sin token o con el token caducado: 401 con JSON, nunca la redirección al login antiguo.
+                .exceptionHandling()
+                    .authenticationEntryPoint(SecurityConfig::responder401)
+                .and()
+                .authorizeRequests()
+                    .antMatchers("/api/auth/**").permitAll()
+                    .anyRequest().authenticated();
+
+        http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    /** Web antigua (Thymeleaf): login con formulario y sesión, como siempre. */
+    @Bean
+    @Order(2)
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+                .authenticationProvider(authenticationProvider((CustomUserDetailsService) userDetailsService()))
                 .csrf().disable()
                 .sessionManagement()
                     .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 .and()
                 .authorizeRequests()
                     .antMatchers("/usuarios/login", "/usuarios/registro", "/css/**", "/js/**", "/images/**").permitAll()
-                    .antMatchers("/api/auth/**").permitAll()
-                    .antMatchers("/api/**").authenticated()
                     .anyRequest().authenticated()
                 .and()
                 .formLogin()
@@ -125,8 +151,6 @@ public class SecurityConfig implements WebMvcConfigurer {
                     .logoutUrl("/usuarios/logout")
                     .logoutSuccessUrl("/usuarios/login?logout")
                     .permitAll();
-
-        http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
