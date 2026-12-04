@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.mantenimiento.springItv.entities.CocheEntity;
 import com.mantenimiento.springItv.repositories.CocheRepository;
@@ -27,8 +28,15 @@ public class CocheService {
         return cocheRepository.save(coche);
     }
 
+    /** Borra el coche y todos sus registros (ITV, mantenimientos, repostajes, neumáticos, seguros). */
+    @Transactional
     public void eliminarCoche(String matricula) {
-        cocheRepository.deleteById(matricula);
+        cocheRepository.borrarItvsDe(matricula);
+        cocheRepository.borrarMantenimientosDe(matricula);
+        cocheRepository.borrarRepostajesDe(matricula);
+        cocheRepository.borrarNeumaticosDe(matricula);
+        cocheRepository.borrarSegurosDe(matricula);
+        cocheRepository.borrarPorMatricula(matricula);
     }
 
 	public List<CocheEntity> listarCochesPorUsuario(Long usuarioId) {
