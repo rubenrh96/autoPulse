@@ -65,8 +65,27 @@ public class AuthRestController {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        String token = jwtTokenProvider.generarToken(usuario.getUsername());
+        return ResponseEntity.ok(sesionPara(usuario));
+    }
 
+    /**
+     * Sesión nueva a partir del token de renovación (30 días), sin pedir la contraseña.
+     * Devuelve también un token de renovación nuevo: mientras se use la app al menos una vez al
+     * mes, la sesión no caduca.
+     */
+    @PostMapping("/renovar")
+    public ResponseEntity<?> renovar(@Valid @RequestBody RenovarRequestDto request) {
+        UsuarioEntity usuario = jwtTokenProvider.usuarioDeTokenRenovacion(request.getTokenRenovacion())
+                .map(usuarioRepository::findByUsername)
+                .orElse(null);
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Tu sesión ha caducado. Vuelve a entrar."));
+        }
+        return ResponseEntity.ok(sesionPara(usuario));
+    }
+
+    private AuthResponseDto sesionPara(UsuarioEntity usuario) {
         UsuarioDto usuarioDto = new UsuarioDto(
                 usuario.getId(),
                 usuario.getUsername(),
@@ -74,10 +93,11 @@ public class AuthRestController {
                 usuario.getApellidos(),
                 usuario.getEmail()
         );
-
-        AuthResponseDto response = new AuthResponseDto(token, "Bearer", usuarioDto);
-
-        return ResponseEntity.ok(response);
+        return new AuthResponseDto(
+                jwtTokenProvider.generarToken(usuario.getUsername()),
+                "Bearer",
+                usuarioDto,
+                jwtTokenProvider.generarTokenRenovacion(usuario.getUsername()));
     }
 
     @PostMapping("/register")

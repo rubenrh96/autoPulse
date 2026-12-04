@@ -7,45 +7,73 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
+import java.util.Optional;
 
+/**
+ * Dos tipos de token, firmados con la misma clave:
+ * - de sesión (24 h): el que va en "Authorization: Bearer" en cada petición.
+ * - de renovación (30 días): solo sirve en /api/auth/renovar para pedir una sesión nueva sin
+ *   volver a escribir la contraseña. Lleva el claim tipo=renovacion y no vale como sesión.
+ */
 @Component
 public class JwtTokenProvider {
+
+    private static final String CLAIM_TIPO = "tipo";
+    private static final String TIPO_RENOVACION = "renovacion";
 
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
-    private static final long JWT_EXPIRATION_MS = 1000 * 60 * 60 * 24; // 24 horas
+    private static final long JWT_EXPIRATION_MS = 1000L * 60 * 60 * 24; // 24 horas
+    private static final long RENOVACION_EXPIRATION_MS = 1000L * 60 * 60 * 24 * 30; // 30 días
 
     public String generarToken(String username) {
         Date ahora = new Date();
-        Date expiracion = new Date(ahora.getTime() + JWT_EXPIRATION_MS);
-
         return Jwts.builder()
                 .setSubject(username)
                 .setIssuedAt(ahora)
-                .setExpiration(expiracion)
+                .setExpiration(new Date(ahora.getTime() + JWT_EXPIRATION_MS))
+                .signWith(SignatureAlgorithm.HS512, jwtSecret)
+                .compact();
+    }
+
+    public String generarTokenRenovacion(String username) {
+        Date ahora = new Date();
+        return Jwts.builder()
+                .setSubject(username)
+                .claim(CLAIM_TIPO, TIPO_RENOVACION)
+                .setIssuedAt(ahora)
+                .setExpiration(new Date(ahora.getTime() + RENOVACION_EXPIRATION_MS))
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
     }
 
     public String obtenerUsernameDeToken(String token) {
-        Claims claims = Jwts.parser()
-                .setSigningKey(jwtSecret)
-                .parseClaimsJws(token)
-                .getBody();
-
-        return claims.getSubject();
+        return leer(token).getSubject();
     }
 
+    /** Token de sesión válido. Un token de renovación no vale como sesión. */
     public boolean validarToken(String token) {
         try {
-            Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(token);
-            return true;
+            return !TIPO_RENOVACION.equals(leer(token).get(CLAIM_TIPO));
         } catch (Exception ex) {
             return false;
         }
     }
+
+    /** Usuario de un token de renovación válido y sin caducar; vacío si no lo es. */
+    public Optional<String> usuarioDeTokenRenovacion(String token) {
+        try {
+            Claims claims = leer(token);
+            return TIPO_RENOVACION.equals(claims.get(CLAIM_TIPO))
+                    ? Optional.ofNullable(claims.getSubject())
+                    : Optional.empty();
+        } catch (Exception ex) {
+            return Optional.empty();
+        }
+    }
+
+    private Claims leer(String token) {
+        return Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(token).getBody();
+    }
 }
-
-
-

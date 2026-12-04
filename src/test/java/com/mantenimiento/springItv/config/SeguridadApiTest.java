@@ -15,6 +15,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.web.servlet.ResultActions;
+import com.jayway.jsonpath.JsonPath;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import java.util.Date;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
@@ -178,6 +183,73 @@ class SeguridadApiTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Ya hay un coche con la matrícula 1234-ABC."));
         verify(cocheService, never()).guardarCoche(any());
+    }
+
+    /** Hace login y devuelve el token de renovación que da el servidor. */
+    private String tokenRenovacionDeLogin() throws Exception {
+        String cuerpo = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usernameOrEmail\":\"prueba\",\"password\":\"clave-correcta\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenRenovacion").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(cuerpo, "$.tokenRenovacion");
+    }
+
+    private ResultActions renovar(String tokenRenovacion) throws Exception {
+        return mvc.perform(post("/api/auth/renovar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tokenRenovacion\":\"" + tokenRenovacion + "\"}"));
+    }
+
+    @Test
+    void conElTokenDeRenovacionSeObtieneUnaSesionNuevaQueFunciona() throws Exception {
+        String cuerpo = renovar(tokenRenovacionDeLogin())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuario.username").value("prueba"))
+                .andExpect(jsonPath("$.tokenRenovacion").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String sesion = JsonPath.read(cuerpo, "$.accessToken");
+
+        mvc.perform(get("/api/coches").header("Authorization", "Bearer " + sesion))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void elTokenDeRenovacionNoSirveComoSesion() throws Exception {
+        mvc.perform(get("/api/coches").header("Authorization", "Bearer " + tokenRenovacionDeLogin()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void unTokenDeSesionNoSirveParaRenovar() throws Exception {
+        renovar(jwt.generarToken("prueba"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Tu sesión ha caducado. Vuelve a entrar."));
+    }
+
+    @Test
+    void unTokenDeRenovacionCaducadoOInventadoNoRenueva() throws Exception {
+        String caducado = Jwts.builder()
+                .setSubject("prueba")
+                .claim("tipo", "renovacion")
+                .setIssuedAt(new Date(System.currentTimeMillis() - 31L * 24 * 3600 * 1000))
+                .setExpiration(new Date(System.currentTimeMillis() - 1000))
+                .signWith(SignatureAlgorithm.HS512, "secreto-solo-para-tests")
+                .compact();
+        String firmadoConOtraClave = Jwts.builder()
+                .setSubject("prueba")
+                .claim("tipo", "renovacion")
+                .setExpiration(new Date(System.currentTimeMillis() + 3600_000))
+                .signWith(SignatureAlgorithm.HS512, "otra-clave")
+                .compact();
+
+        renovar(caducado).andExpect(status().isUnauthorized());
+        renovar(firmadoConOtraClave).andExpect(status().isUnauthorized());
+        renovar("basura").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void siElUsuarioYaNoExisteNoRenueva() throws Exception {
+        renovar(jwt.generarTokenRenovacion("borrado")).andExpect(status().isUnauthorized());
     }
 
     @Test
