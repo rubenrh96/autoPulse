@@ -7,6 +7,7 @@ import com.mantenimiento.springItv.repositories.UsuarioRepository;
 import com.mantenimiento.springItv.secutity.CustomUserDetails;
 import com.mantenimiento.springItv.secutity.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -80,16 +81,34 @@ public class AuthRestController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UsuarioDto> register(@Valid @RequestBody RegisterRequestDto request) {
-        // Podrías añadir validaciones extra (existencia de username/email, etc.)
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequestDto request) {
+        // Usuario y email son únicos en la base: sin estas comprobaciones, el alta repetida
+        // reventaba al guardar y la API respondía un 500 genérico.
+        if (usuarioRepository.findByUsername(request.getUsername()) != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Ese nombre de usuario ya está en uso. Prueba con otro."));
+        }
+        if (usuarioRepository.findByEmail(request.getEmail()) != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Ya hay una cuenta con ese email. Entra con ella o usa otro email."));
+        }
+
         UsuarioEntity usuario = new UsuarioEntity();
         usuario.setUsername(request.getUsername());
-        usuario.setNombre(request.getNombre());
-        usuario.setApellidos(request.getApellidos());
+        // Nombre y apellidos son opcionales en el alta, pero la columna no admite nulos.
+        usuario.setNombre(request.getNombre() == null ? "" : request.getNombre());
+        usuario.setApellidos(request.getApellidos() == null ? "" : request.getApellidos());
         usuario.setEmail(request.getEmail());
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
 
-        UsuarioEntity guardado = usuarioRepository.save(usuario);
+        UsuarioEntity guardado;
+        try {
+            guardado = usuarioRepository.save(usuario);
+        } catch (DataIntegrityViolationException e) {
+            // Dos altas iguales a la vez: la segunda la para la base.
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Ese usuario o ese email ya están registrados."));
+        }
 
         UsuarioDto usuarioDto = new UsuarioDto(
                 guardado.getId(),

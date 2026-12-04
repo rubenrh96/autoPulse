@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
@@ -177,6 +178,53 @@ class SeguridadApiTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Ya hay un coche con la matrícula 1234-ABC."));
         verify(cocheService, never()).guardarCoche(any());
+    }
+
+    @Test
+    void registrarseConUnUsuarioQueYaExisteDa409YNoGuarda() throws Exception {
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"prueba\",\"email\":\"otro@ejemplo.test\",\"password\":\"123456\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Ese nombre de usuario ya está en uso. Prueba con otro."));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void registrarseConUnEmailQueYaExisteDa409YNoGuarda() throws Exception {
+        when(usuarioRepository.findByEmail("prueba@ejemplo.test")).thenReturn(new UsuarioEntity());
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nuevo\",\"email\":\"prueba@ejemplo.test\",\"password\":\"123456\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Ya hay una cuenta con ese email. Entra con ella o usa otro email."));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void siLaBaseRechazaElAltaPorRepetidaDa409() throws Exception {
+        // Dos altas iguales a la vez: las comprobaciones pasan, pero la base para la segunda.
+        when(usuarioRepository.save(any())).thenThrow(new DataIntegrityViolationException("duplicada"));
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nuevo\",\"email\":\"nuevo@ejemplo.test\",\"password\":\"123456\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Ese usuario o ese email ya están registrados."));
+    }
+
+    @Test
+    void registrarseSinNombreNiApellidosFunciona() throws Exception {
+        when(usuarioRepository.save(any())).thenAnswer(inv -> {
+            UsuarioEntity u = inv.getArgument(0);
+            u.setId(2L);
+            return u;
+        });
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nuevo\",\"email\":\"nuevo@ejemplo.test\",\"password\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("nuevo"))
+                .andExpect(jsonPath("$.nombre").value(""))
+                .andExpect(jsonPath("$.apellidos").value(""));
     }
 
     @Test
