@@ -9,12 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mantenimiento.springItv.entities.CocheEntity;
 import com.mantenimiento.springItv.repositories.CocheRepository;
+import com.mantenimiento.springItv.repositories.VisitaTallerRepository;
 
 @Service
 public class CocheService {
 	
 	@Autowired
     private CocheRepository cocheRepository;
+
+	@Autowired
+	private VisitaTallerRepository visitaTallerRepository;
 	
 	public List<CocheEntity> listarCoches(){
 		return cocheRepository.findAll();
@@ -28,9 +32,18 @@ public class CocheService {
         return cocheRepository.save(coche);
     }
 
-    /** Borra el coche y todos sus registros (ITV, mantenimientos, repostajes, neumáticos, seguros). */
+    /**
+     * Borra el coche y todos sus registros (visitas al taller, ITV, mantenimientos, repostajes,
+     * neumáticos, seguros).
+     */
     @Transactional
     public void eliminarCoche(String matricula) {
+        // Las visitas van con sus novedades y su lista de trabajos: se borran como entidades, y se
+        // fuerza a que vayan ya a la base. Si no, los DELETE directos de abajo (y el del coche) se
+        // ejecutarían antes y la base rechazaría borrar un coche que aún tiene visitas.
+        visitaTallerRepository.deleteAll(
+                visitaTallerRepository.findByCocheMatriculaOrderByFechaEntradaDescIdVisitaDesc(matricula));
+        visitaTallerRepository.flush();
         cocheRepository.borrarItvsDe(matricula);
         cocheRepository.borrarMantenimientosDe(matricula);
         cocheRepository.borrarRepostajesDe(matricula);
