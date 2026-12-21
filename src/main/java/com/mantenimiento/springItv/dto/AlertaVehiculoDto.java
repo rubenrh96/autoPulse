@@ -15,8 +15,12 @@ import lombok.Getter;
 public class AlertaVehiculoDto {
     private final String id;
     private final String matricula;
-    /** ITV | SEGURO | ACEITE_MOTOR | ACEITE_CAJA */
+    /** ITV | SEGURO | ACEITE_MOTOR | ACEITE_CAJA; con ?plan=true, también PLAN (el resto de tareas). */
     private final String tipo;
+    /** Con ?plan=true: la tarea del plan (ACEITE_MOTOR, FILTROS, LIQUIDO_FRENOS...). */
+    private final String clave;
+    /** Con ?plan=true: km | fecha, lo que llega antes. */
+    private final String vence;
     /** ok | warning | danger */
     private final String urgencia;
     private final String titulo;

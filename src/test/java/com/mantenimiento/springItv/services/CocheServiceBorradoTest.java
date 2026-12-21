@@ -2,6 +2,7 @@ package com.mantenimiento.springItv.services;
 
 import com.mantenimiento.springItv.entities.CocheEntity;
 import com.mantenimiento.springItv.entities.ItvEntity;
+import com.mantenimiento.springItv.entities.PlanTareaEntity;
 import com.mantenimiento.springItv.entities.RepostajeEntity;
 import com.mantenimiento.springItv.entities.UsuarioEntity;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,13 @@ class CocheServiceBorradoTest {
             repostaje.setLitros(30);
             repostaje.setFecha(Date.valueOf(LocalDate.of(2025, 2, 1)));
             em.persist(repostaje);
+
+            PlanTareaEntity tarea = new PlanTareaEntity();
+            tarea.setCoche(coche);
+            tarea.setClave("LIQUIDO_FRENOS");
+            tarea.setActiva(true);
+            tarea.setCadaMeses(36);
+            em.persist(tarea);
         }
         em.flush();
         em.clear();
@@ -87,6 +95,8 @@ class CocheServiceBorradoTest {
         assertNull(em.find(CocheEntity.class, "1111-AAA"));
         assertEquals(0, contar("SELECT COUNT(x) FROM ItvEntity x WHERE x.coche.matricula = :m", "1111-AAA"));
         assertEquals(0, contar("SELECT COUNT(x) FROM RepostajeEntity x WHERE x.coche.matricula = :m", "1111-AAA"));
+        assertEquals(0, contar("SELECT COUNT(x) FROM PlanTareaEntity x WHERE x.coche.matricula = :m", "1111-AAA"));
+        assertEquals(1, contar("SELECT COUNT(x) FROM PlanTareaEntity x WHERE x.coche.matricula = :m", "2222-BBB"));
 
         // El otro coche del usuario y sus registros no se tocan.
         assertNotNull(em.find(CocheEntity.class, "2222-BBB"));

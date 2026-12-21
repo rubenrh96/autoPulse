@@ -33,6 +33,9 @@ public class CocheDto {
 
     @Min(value = 0, message = "Los kilómetros no pueden ser negativos")
     private int kilometros;
+
+    /** Solo de lectura: último día en que se apuntaron los km (yyyy-MM-dd), o null. */
+    private String kmActualizados;
 }
 
 

@@ -57,6 +57,20 @@ public final class AlertasCalculator {
                                                    List<SeguroEntity> seguros,
                                                    List<MantenimientoEntity> mantenimientos,
                                                    LocalDate hoy) {
+        return calcular(coche, itvs, seguros, mantenimientos, hoy, INTERVALO_ACEITE_MOTOR_KM, INTERVALO_ACEITE_CAJA_KM);
+    }
+
+    /**
+     * Igual, con los km de cada cambio de aceite que diga el plan del coche. Un intervalo vacío
+     * quita ese aviso (tarea apagada o sin km).
+     */
+    public static List<AlertaVehiculoDto> calcular(CocheEntity coche,
+                                                   List<ItvEntity> itvs,
+                                                   List<SeguroEntity> seguros,
+                                                   List<MantenimientoEntity> mantenimientos,
+                                                   LocalDate hoy,
+                                                   Integer kmAceiteMotor,
+                                                   Integer kmAceiteCaja) {
         List<AlertaVehiculoDto> res = new ArrayList<>();
         String mat = coche.getMatricula();
 
@@ -72,10 +86,14 @@ public final class AlertasCalculator {
                         Comparator.nullsFirst(Comparator.naturalOrder())))
                 .ifPresent(s -> res.add(porFecha(mat, "SEGURO", "Seguro", s.getFechaRenovacion(), hoy)));
 
-        ultimoAceite(mantenimientos, false).ifPresent(m -> res.add(
-                porKm(mat, "ACEITE_MOTOR", "Cambio de aceite (motor)", m, INTERVALO_ACEITE_MOTOR_KM, coche.getKilometros())));
-        ultimoAceite(mantenimientos, true).ifPresent(m -> res.add(
-                porKm(mat, "ACEITE_CAJA", "Cambio de aceite (caja)", m, INTERVALO_ACEITE_CAJA_KM, coche.getKilometros())));
+        if (kmAceiteMotor != null) {
+            ultimoAceite(mantenimientos, false).ifPresent(m -> res.add(
+                    porKm(mat, "ACEITE_MOTOR", "Cambio de aceite (motor)", m, kmAceiteMotor, coche.getKilometros())));
+        }
+        if (kmAceiteCaja != null) {
+            ultimoAceite(mantenimientos, true).ifPresent(m -> res.add(
+                    porKm(mat, "ACEITE_CAJA", "Cambio de aceite (caja)", m, kmAceiteCaja, coche.getKilometros())));
+        }
 
         return res;
     }

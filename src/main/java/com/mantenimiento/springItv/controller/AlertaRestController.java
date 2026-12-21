@@ -28,22 +28,24 @@ public class AlertaRestController {
      * GET /api/alertas                      -> ITV, seguro y aceites de todos los coches, con urgencia ok|warning|danger
      * GET /api/alertas?soloUrgentes=true    -> solo warning/danger
      * GET /api/alertas?matricula=1234ABC    -> solo ese coche (404 si no es del usuario)
+     * GET /api/alertas?plan=true            -> ITV, seguro y todas las tareas del plan de mantenimiento
      */
     @GetMapping
     public ResponseEntity<List<AlertaVehiculoDto>> listar(
             @RequestParam(required = false) String matricula,
             @RequestParam(defaultValue = "false") boolean soloUrgentes,
+            @RequestParam(defaultValue = "false") boolean plan,
             @AuthenticationPrincipal CustomUserDetails user) {
 
         Long usuarioId = user.getUsuario().getId();
         if (matricula == null || matricula.isBlank()) {
-            return ResponseEntity.ok(alertasService.alertasDeUsuario(usuarioId, soloUrgentes));
+            return ResponseEntity.ok(alertasService.alertasDeUsuario(usuarioId, soloUrgentes, plan));
         }
         Optional<CocheEntity> coche = cocheService.obtenerPorId(matricula);
         if (coche.isEmpty() || coche.get().getUsuario() == null
                 || !coche.get().getUsuario().getId().equals(usuarioId)) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(alertasService.alertasDeCoche(coche.get(), soloUrgentes));
+        return ResponseEntity.ok(alertasService.alertasDeCoche(coche.get(), soloUrgentes, plan));
     }
 }

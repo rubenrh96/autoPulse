@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,6 +68,7 @@ public class CocheRestController {
         coche.setCv(dto.getCv());
         coche.setAno(dto.getAno());
         coche.setKilometros(dto.getKilometros());
+        coche.setKmActualizados(LocalDate.now());
         coche.setUsuario(usuario);
 
         CocheEntity guardado = cocheService.guardarCoche(coche);
@@ -90,7 +92,10 @@ public class CocheRestController {
         coche.setColor(dto.getColor());
         coche.setCv(dto.getCv());
         coche.setAno(dto.getAno());
-        coche.setKilometros(dto.getKilometros());
+        if (coche.getKilometros() != dto.getKilometros()) {
+            coche.setKilometros(dto.getKilometros());
+            coche.setKmActualizados(LocalDate.now());
+        }
 
         CocheEntity actualizado = cocheService.guardarCoche(coche);
         return ResponseEntity.ok(toDto(actualizado));
@@ -121,8 +126,13 @@ public class CocheRestController {
             return ResponseEntity.notFound().build();
         }
 
+        if (kilometros < 0) {
+            return ResponseEntity.badRequest().build();
+        }
         CocheEntity coche = cocheOpt.get();
         coche.setKilometros(kilometros);
+        // Aunque no cambien: confirmar los km de hoy también cuenta como «puestos al día».
+        coche.setKmActualizados(LocalDate.now());
         CocheEntity actualizado = cocheService.guardarCoche(coche);
 
         return ResponseEntity.ok(toDto(actualizado));
@@ -141,6 +151,7 @@ public class CocheRestController {
         dto.setCv(coche.getCv());
         dto.setAno(coche.getAno());
         dto.setKilometros(coche.getKilometros());
+        dto.setKmActualizados(coche.getKmActualizados() != null ? coche.getKmActualizados().toString() : null);
         return dto;
     }
 }

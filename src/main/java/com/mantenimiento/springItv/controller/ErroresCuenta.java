@@ -11,11 +11,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Errores de CuentaRestController con su mensaje, en vez del 400 vacío. Va aquí, en el paquete
+ * Errores de CuentaRestController y PlanRestController con su mensaje, en vez del 400 vacío. Va aquí, en el paquete
  * controller, porque GlobalExceptionHandler (paquete exception) no se carga en la aplicación real.
- * Se limita a este controlador para no cambiar cómo responden los demás.
+ * Se limita a estos controladores para no cambiar cómo responden los demás.
  */
-@RestControllerAdvice(assignableTypes = CuentaRestController.class)
+@RestControllerAdvice(assignableTypes = {CuentaRestController.class, PlanRestController.class})
 public class ErroresCuenta {
 
     @ExceptionHandler(ErrorApi.class)

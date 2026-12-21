@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mantenimiento.springItv.entities.CocheEntity;
 import com.mantenimiento.springItv.repositories.CocheRepository;
+import com.mantenimiento.springItv.repositories.PlanTareaRepository;
 import com.mantenimiento.springItv.repositories.VisitaTallerRepository;
 
 @Service
@@ -19,6 +20,9 @@ public class CocheService {
 
 	@Autowired
 	private VisitaTallerRepository visitaTallerRepository;
+
+	@Autowired
+	private PlanTareaRepository planTareaRepository;
 	
 	public List<CocheEntity> listarCoches(){
 		return cocheRepository.findAll();
@@ -49,6 +53,7 @@ public class CocheService {
         cocheRepository.borrarRepostajesDe(matricula);
         cocheRepository.borrarNeumaticosDe(matricula);
         cocheRepository.borrarSegurosDe(matricula);
+        planTareaRepository.borrarDeCoche(matricula);
         cocheRepository.borrarPorMatricula(matricula);
     }
 

@@ -15,7 +15,7 @@ public interface CocheRepository extends JpaRepository<CocheEntity, String> {
     @Transactional
     @Query("""
         UPDATE CocheEntity c
-        SET c.kilometros = :nuevoKm
+        SET c.kilometros = :nuevoKm, c.kmActualizados = CURRENT_DATE
         WHERE c.matricula  = :matricula
           AND (:nuevoKm > c.kilometros)
     """)
