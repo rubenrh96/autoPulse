@@ -77,6 +77,7 @@ public class AuthRestController {
     public ResponseEntity<?> renovar(@Valid @RequestBody RenovarRequestDto request) {
         UsuarioEntity usuario = jwtTokenProvider.usuarioDeTokenRenovacion(request.getTokenRenovacion())
                 .map(usuarioRepository::findByUsername)
+                .filter(u -> jwtTokenProvider.emitidoDespuesDe(request.getTokenRenovacion(), u.getClaveCambiada()))
                 .orElse(null);
         if (usuario == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

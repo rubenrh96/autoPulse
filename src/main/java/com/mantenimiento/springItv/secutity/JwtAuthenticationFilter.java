@@ -44,6 +44,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             } catch (UsernameNotFoundException e) {
                 SecurityContextHolder.clearContext();
             }
+            // Sesión abierta antes del último cambio de contraseña: ya no vale.
+            if (userDetails instanceof CustomUserDetails
+                    && !jwtTokenProvider.emitidoDespuesDe(token,
+                            ((CustomUserDetails) userDetails).getUsuario().getClaveCambiada())) {
+                userDetails = null;
+                SecurityContextHolder.clearContext();
+            }
             if (userDetails != null) {
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails,

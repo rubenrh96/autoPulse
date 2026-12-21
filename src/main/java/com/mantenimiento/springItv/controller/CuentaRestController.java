@@ -11,6 +11,7 @@ import com.mantenimiento.springItv.services.RecuperacionClaveService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +43,12 @@ public class CuentaRestController {
         this.recuperacion = recuperacion;
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+    }
+
+    /** Si se puede recuperar la contraseña por correo; la web y la app esconden el enlace si no. */
+    @GetMapping("/auth/olvide-clave")
+    public Map<String, Boolean> recuperarDisponible() {
+        return Map.of("disponible", recuperacion.disponible());
     }
 
     /** Siempre la misma respuesta, exista o no la cuenta. */

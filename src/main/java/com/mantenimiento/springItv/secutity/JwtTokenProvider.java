@@ -6,6 +6,8 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.Optional;
 
@@ -70,6 +72,23 @@ public class JwtTokenProvider {
                     : Optional.empty();
         } catch (Exception ex) {
             return Optional.empty();
+        }
+    }
+
+    /**
+     * Si el token sigue valiendo para una cuenta cuya contraseña se cambió en claveCambiada.
+     * La hora del token va en segundos, por eso se compara con el cambio redondeado al segundo.
+     */
+    public boolean emitidoDespuesDe(String token, Instant claveCambiada) {
+        if (claveCambiada == null) {
+            return true;
+        }
+        try {
+            Date emitido = leer(token).getIssuedAt();
+            return emitido != null
+                    && !emitido.toInstant().isBefore(claveCambiada.truncatedTo(ChronoUnit.SECONDS));
+        } catch (Exception ex) {
+            return false;
         }
     }
 

@@ -80,6 +80,12 @@ class RecuperacionClaveServiceTest {
     }
 
     @Test
+    void diceSiHayCorreoParaMandarLosEnlaces() {
+        assertTrue(servicio(correo).disponible());
+        assertFalse(servicio(null).disponible());
+    }
+
+    @Test
     void unEmailQueNoExisteNoMandaNadaNiDaError() {
         servicio(correo).pedir("nadie@ejemplo.com");
         verifyNoInteractions(correo);
@@ -101,6 +107,8 @@ class RecuperacionClaveServiceTest {
         em.flush();
         em.clear();
         assertTrue(encoder.matches("nueva456", usuarios.findByUsername("ana").getPassword()));
+        // Y se apunta la hora del cambio, para cerrar las sesiones que había abiertas.
+        assertEquals(reloj.instant(), usuarios.findByUsername("ana").getClaveCambiada());
 
         ErrorApi otraVez = assertThrows(ErrorApi.class, () -> s.cambiar(codigo, "otra789"));
         assertEquals(HttpStatus.BAD_REQUEST, otraVez.getEstado());

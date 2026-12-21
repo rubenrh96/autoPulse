@@ -84,6 +84,11 @@ public class RecuperacionClaveService {
         this.enviador = enviador;
     }
 
+    /** Si hay un correo configurado para mandar los enlaces. Sin él, la web y la app esconden la opción. */
+    public boolean disponible() {
+        return correo.getIfAvailable() != null;
+    }
+
     @Transactional
     public void pedir(String email) {
         JavaMailSender servidor = correo.getIfAvailable();
@@ -130,6 +135,7 @@ public class RecuperacionClaveService {
                 .orElseThrow(() -> new ErrorApi(HttpStatus.BAD_REQUEST, ENLACE_NO_VALE));
         UsuarioEntity usuario = r.getUsuario();
         usuario.setPassword(passwordEncoder.encode(claveNueva));
+        usuario.setClaveCambiada(reloj.instant());
         usuarioRepository.save(usuario);
         repositorio.borrarDeUsuario(usuario.getId());
     }

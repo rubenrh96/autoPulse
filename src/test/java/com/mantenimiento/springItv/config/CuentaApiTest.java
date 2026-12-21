@@ -20,11 +20,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -153,6 +155,35 @@ class CuentaApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"buena123\"}"))
                 .andExpect(status().isNoContent());
         verify(cuentaService).borrar(7L);
+    }
+
+    @Test
+    void sinSesionSePuedeSaberSiHayRecuperacionPorCorreo() throws Exception {
+        when(recuperacion.disponible()).thenReturn(false);
+        mvc.perform(get("/api/auth/olvide-clave"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponible").value(false));
+        when(recuperacion.disponible()).thenReturn(true);
+        mvc.perform(get("/api/auth/olvide-clave"))
+                .andExpect(jsonPath("$.disponible").value(true));
+    }
+
+    @Test
+    void unaSesionAbiertaAntesDeCambiarLaContrasenaYaNoVale() throws Exception {
+        String vieja = token();
+        usuarioRepository.findByUsername("prueba").setClaveCambiada(Instant.now().plusSeconds(5));
+        mvc.perform(post("/api/cuenta/borrar").header("Authorization", vieja)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"buena123\"}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(cuentaService);
+    }
+
+    @Test
+    void unaSesionAbiertaDespuesDelCambioSiVale() throws Exception {
+        usuarioRepository.findByUsername("prueba").setClaveCambiada(Instant.now().minusSeconds(60));
+        mvc.perform(post("/api/cuenta/borrar").header("Authorization", token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"buena123\"}"))
+                .andExpect(status().isNoContent());
     }
 
     @Test
