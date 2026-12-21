@@ -21,6 +21,10 @@ public interface RecambioRepository extends JpaRepository<RecambioEntity, Intege
     @Query("DELETE FROM RecambioEntity r WHERE r.idRecambio = :id")
     void deleteByIdRecambio(Integer id);
 
+    @Modifying
+    @Query("DELETE FROM RecambioEntity r WHERE r.usuario.id = :usuarioId")
+    void borrarDeUsuario(Long usuarioId);
+
     // Sin coche.matricula (un recambio no está atado a un vehículo) ni GastoLineaDto directo
     // (precio es BigDecimal, no double) — se mapea a mano en GraficoService.
     @Query("""
